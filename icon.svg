@@ -1,10 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <style>
-    :root { --ground:#eaece7; --ink:#925331; }
-    @media (prefers-color-scheme:dark) { :root { --ground:#171c19; --ink:#d4a080; } }
-  </style>
-  <rect width="128" height="128" rx="4" fill="var(--ground)"/>
-  <g fill="none" stroke="var(--ink)" stroke-width="4">
-    <path d="M46 22h36l18 47H28zM64 69v34M42 106h44M33 80h9m44 0h9"/>
+  <defs>
+    <radialGradient id="g" cx="50%" cy="46%" r="54%">
+      <stop offset="0%" stop-color="#f5d68f" stop-opacity=".22"/>
+      <stop offset="65%" stop-color="#daaf6c" stop-opacity=".05"/>
+      <stop offset="100%" stop-color="#05060a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="128" height="128" rx="26" fill="#06070a"/>
+  <rect width="128" height="128" rx="26" fill="url(#g)"/>
+  <g fill="none" stroke="#daaf6c" stroke-linecap="round" stroke-linejoin="round">
+    <circle cx="64" cy="62" r="46" stroke-width="1.6" stroke-opacity=".42"/>
+    <circle cx="64" cy="62" r="36" stroke-width="1.2" stroke-opacity=".28"/>
+    <polygon points="64,18 102,84 26,84" stroke="#f5d68f" stroke-width="2.2" stroke-opacity=".68"/>
+    <polygon points="64,104 94,50 34,50" stroke="#daaf6c" stroke-width="1.4" stroke-opacity=".35"/>
+    <path d="M46 42h36l16 34H30l16-34Zm18 34v28M44 105h40" stroke="#f5d68f" stroke-width="3.6"/>
   </g>
+  <circle cx="64" cy="60" r="4.5" fill="#f5d68f"/>
 </svg>

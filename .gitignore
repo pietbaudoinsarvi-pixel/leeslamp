@@ -6,3 +6,4 @@ node_modules/
 
 # Persoonlijke Claude Code-instellingen per apparaat
 .claude/settings.local.json
+rust/target/

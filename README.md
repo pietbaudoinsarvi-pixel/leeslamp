@@ -120,21 +120,18 @@ De serverfuncties staan in `api/`: `api/auth/[action].js` voor de Google-aanmeld
 
 Lokaal starten kan met `npx serve .` of een andere statische HTTP-server; dan werken de serverfuncties niet en blijft alles lokaal. Met `vercel dev` draaien ze wel.
 
-Tests draaien met Node, zonder extra pakketten: `node scripts/test-cloud.mjs`, `test-dedupe.mjs`, `test-lookup.mjs`, `test-ask.mjs` en `test-agent.mjs`.
+Tests draaien met Node, zonder extra pakketten: `node scripts/test-wasm.mjs`, `test-cloud.mjs`, `test-dedupe.mjs`, `test-lookup.mjs`, `test-ask.mjs`, `test-agent.mjs` en `test-busy.mjs`.
+
+De Rust/WASM-kern (`rust/` -> `wasm/leeslamp_core.wasm`) bevat de twaalf Nalicht-geometrie-engines (via zero-copy `Float32Array` lineair geheugen), boekomslag-hashing, dubbele-boekengroepering, categorienormalisatie en tekstopschoning. Herbouwen na Rust-wijzigingen gaat met `node scripts/build-wasm.mjs` (vereist de Rust-target `wasm32-unknown-unknown`).
 
 Every push to `master` deploys through Vercel; `deploy.cmd` remains for manual deploys.
 
 ## Ontwerp
-Een stille leesconsole: minerale vlakken, haarlijnen en een smalle koperkleurige markering.
-De vaste zijrail en het omslagraster geven de bibliotheek de rust van een native leesapp.
-Systeemtypografie houdt de bediening direct herkenbaar; Lora geeft omslagen en boeken karakter.
-Typeschaal: 10/11 px labels, 13/14 px bediening, 16 px panelen, 28–38 px bibliotheektitel.
-Afstanden volgen een raster van 8 px, met halve stappen van 4 px voor compacte bediening.
-Licht combineert kalkwit en mineraalgroen; donker gebruikt diepe groene grafiettonen.
-Koper markeert acties en voortgang. Vierkante vlakken en 2 px hoeken houden de vorm precies.
+De vormgeving volgt de beeldtaal van Yantra Nalicht: diep obsidiaan (`#05060a`), zwevende glaspanelen met subtiele vervaging, gouden haarlijnen (`#daaf6c` en `#f5d68f`) en een lichte perkamentvariant voor overdag.
+Bodoni Moda geeft titels, omslagen en het merkbeeld karakter; systeem- en monospace-typografie houden de bediening en maatvoering helder.
+Complexe geometrische patronen uit `nalicht.js` (van 8D E₈ Dertigkroon en 4D H₄ Binnengewelf tot Clifford-Lotus, Guldendrift, Nadering en Zesadem) keren terug in de achtergrond van de bibliotheek, de Lichtkamer, het merkmedaillon, de lege bibliotheek, generatieve boekomslagen en de lees- en zoekpanelen.
+Tijdens het lezen pauzeren de achtergrondpatronen automatisch, zodat het lezen rustig en zuinig blijft.
 Zes zelfstandige leesmaterialen: Dag, Sepia, Grijs, Schemer, Nacht en Zwart.
-Bediening verdwijnt tijdens lezen; Aa en Inhoud verschijnen als lichte, scherp begrensde panelen.
-Beweging: 150 ms voor aanraken, 500–600 ms voor onthullen; alleen transform en opacity.
-Omslagen verschijnen eenmaal met 40 ms verspringing (begrensd op 320 ms); de voortgangsbalk is direct zichtbaar.
-Omslagen buiten beeld worden overgeslagen bij layout en tekenen, zodat een bibliotheek van duizend boeken vlot blijft.
+Bediening verdwijnt tijdens lezen; Aa, Inhoud en Opzoeken verschijnen als zwevende, scherp begrensde panelen.
+Omslagen verschijnen eenmaal met 40 ms verspringing (begrensd op 320 ms); omslagen buiten beeld worden overgeslagen bij layout en tekenen, zodat een bibliotheek van duizend boeken vlot blijft.
 Reduced motion schakelt alle animaties uit. Op smalle schermen wordt de zijrail een bovenrail.

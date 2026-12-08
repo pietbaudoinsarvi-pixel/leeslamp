@@ -1,0 +1,15 @@
+[package]
+name = "leeslamp-core"
+version = "0.1.0"
+edition = "2021"
+description = "Rust + WebAssembly geometry (Nalicht) and library core for Leeslamp"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

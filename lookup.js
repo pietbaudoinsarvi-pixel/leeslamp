@@ -1,7 +1,12 @@
 // No DOM: queries, extraction and transport also run against Node fixtures.
+// Uses Rust/WASM (rust/src/lookup.rs) for text truncation and HTML snippet cleaning when active.
+import { truncateWasm, plainSnippetWasm } from './wasm-core.js';
+
 const cache = new Map();
 let pending;
 export function truncate(text, max) {
+    const wasm = truncateWasm(String(text || ''), max);
+    if (wasm !== null) return wasm;
     text = String(text || '').replace(/\s+/g, ' ').trim();
     if (text.length <= max) return text;
     const head = text.slice(0, max - 1);
@@ -61,6 +66,8 @@ export function inflectionOf(text, term) {
 export function cancelLookup() { pending?.abort(); pending = null; }
 // Plain snippets, including numeric and common HTML entities, without a DOM.
 export function plainSnippet(value) {
+    const wasm = plainSnippetWasm(String(value || ''));
+    if (wasm !== null) return wasm;
     const entities = { amp: '&', quot: '"', apos: "'", lt: '<', gt: '>', nbsp: ' ' };
     return String(value || '').replace(/<[^>]*>/g, '').replace(/&(#x[\da-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi, (match, code) => {
         if (code[0] !== '#') return entities[code.toLowerCase()];

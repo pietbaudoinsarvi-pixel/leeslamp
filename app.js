@@ -6,6 +6,7 @@ import { createImportIndex, planDedupe } from './dedupe.js';
 import { buildQueries, lookup, cancelLookup } from './lookup.js';
 import { PROVIDERS, buildRequest, passageContext } from './ask.js';
 import { runAgent, cancelAgent, bookContextReader } from './agent.js';
+import { PATTERNS, PATTERN_MAP, isWasmActive, createLiveCanvas, renderStaticPattern, renderBookCoverPattern } from './nalicht.js';
 
 const STRINGS = {
     nl: {
@@ -247,6 +248,17 @@ const STRINGS = {
         untitled: 'Zonder titel',
         libraryFailed: 'De bibliotheek kon niet worden geladen. Controleer of browseropslag is toegestaan.',
         launchFailed: 'Het bestand van je bureaublad kon niet worden geopend.',
+        lichtkamerKicker: 'Nalicht Geometrie',
+        lichtkamerTitle: 'Lichtkamer',
+        lichtkamerOpen: 'Lichtkamer openen',
+        lichtkamerClose: 'Lichtkamer sluiten',
+        lichtkamerGlow: 'Achtergrondlicht',
+        lichtkamerOff: 'Uit',
+        lichtkamerSubtle: 'Subtiel',
+        lichtkamerBright: 'Helder',
+        lichtkamerPause: 'Pauze',
+        lichtkamerPlay: 'Speel',
+        lichtkamerNext: 'Volgende',
     },
     en: {
         lookup: 'Look up',
@@ -487,6 +499,17 @@ const STRINGS = {
         untitled: 'Untitled',
         libraryFailed: 'Could not load the library. Check that browser storage is allowed.',
         launchFailed: 'Could not open the file from your desktop.',
+        lichtkamerKicker: 'Nalicht Geometry',
+        lichtkamerTitle: 'Light Chamber',
+        lichtkamerOpen: 'Open Light Chamber',
+        lichtkamerClose: 'Close Light Chamber',
+        lichtkamerGlow: 'Ambient light',
+        lichtkamerOff: 'Off',
+        lichtkamerSubtle: 'Subtle',
+        lichtkamerBright: 'Bright',
+        lichtkamerPause: 'Pause',
+        lichtkamerPlay: 'Play',
+        lichtkamerNext: 'Next',
     },
 };
 
@@ -633,6 +656,7 @@ function applyLanguage() {
     }
     $('#lang').setAttribute('aria-pressed', String(lang === 'en'));
     updateTitle(); applyMode(); renderLibrary();
+    nalichtUI?.refreshLanguage();
     if (active) updateProgressLabel(active);
     if (!$('#toast').hidden && toastMessage) $('#toast').textContent = toastMessage();
 }
@@ -730,12 +754,12 @@ const report = (message, error) => { console.error(error); toast(() => failureMe
 
 // App chrome and reader preferences are deliberately independent.
 const THEMES = {
-    dag: { bg: '#fffffc', fg: '#252b28', link: '#376455', dark: false },
-    sepia: { bg: '#f1e8d7', fg: '#514333', link: '#835329', dark: false },
-    grijs: { bg: '#e2e6e1', fg: '#303832', link: '#365f54', dark: false },
-    schemer: { bg: '#303735', fg: '#dce2d9', link: '#b7cfc2', dark: true },
-    nacht: { bg: '#181c1a', fg: '#cbd2c9', link: '#a9c9b9', dark: true },
-    zwart: { bg: '#000000', fg: '#bdc5bc', link: '#a9c9b9', dark: true },
+    dag: { bg: '#fcfaf5', fg: '#1e1b18', link: '#96682b', dark: false },
+    sepia: { bg: '#f2e8d5', fg: '#433627', link: '#8c5823', dark: false },
+    grijs: { bg: '#e4e3df', fg: '#292826', link: '#7c5d2d', dark: false },
+    schemer: { bg: '#181a22', fg: '#e3ddd2', link: '#daaf6c', dark: true },
+    nacht: { bg: '#0a0c12', fg: '#e6dfd3', link: '#f5d68f', dark: true },
+    zwart: { bg: '#030407', fg: '#cfc8bc', link: '#daaf6c', dark: true },
 };
 const fonts = ['Lora', 'Lato', 'Georgia', 'Lexend', 'Boek'];
 const defaults = { theme: 'dag', font: 'Lora', size: 18, lh: 1.5, width: 2, columns: 2, flow: 'paginated', justify: true };
@@ -781,8 +805,8 @@ function bookCSS() {
         aside[epub|type~="note"], aside[epub|type~="rearnote"] { display:none; }`,
     ];
 }
-let mode = readSetting('leeslamp.mode', 'auto');
-if (!['auto', 'light', 'dark'].includes(mode)) mode = 'auto';
+let mode = readSetting('leeslamp.mode', 'dark');
+if (!['auto', 'light', 'dark'].includes(mode)) mode = 'dark';
 const systemTheme = matchMedia('(prefers-color-scheme: dark)');
 function applyMode() {
     document.documentElement.dataset.mode = mode;
@@ -790,14 +814,224 @@ function applyMode() {
     $('#mode').setAttribute('aria-label', $('#mode').title);
     $('#mode').replaceChildren(icon(mode));
     $('meta[name="theme-color"]').content = active ? THEMES[prefs.theme].bg
-        : mode === 'dark' || (mode === 'auto' && systemTheme.matches) ? '#171c19' : '#f3f3ef';
+        : mode === 'dark' || (mode === 'auto' && systemTheme.matches) ? '#05060a' : '#f6f1e7';
+    nalichtUI?.redrawAll();
 }
 $('#mode').addEventListener('click', () => {
-    mode = { auto: 'light', light: 'dark', dark: 'auto' }[mode];
+    mode = { dark: 'light', light: 'auto', auto: 'dark' }[mode];
     writeSetting('leeslamp.mode', mode);
     applyMode();
 });
 systemTheme.addEventListener('change', applyMode);
+
+// Nalicht geometric engine integration: ambient backdrop, brand medallion,
+// empty & no-results sanctuaries, Lichtkamer pattern studio, and reader crests.
+let nalichtUI = null;
+function initNalicht() {
+    let activePattern = readSetting('leeslamp.nalicht.pattern', 'dertigkroon');
+    if (!PATTERN_MAP.has(activePattern)) activePattern = 'dertigkroon';
+    let glow = readSetting('leeslamp.nalicht.glow', 'subtle');
+    if (!['off', 'subtle', 'bright'].includes(glow)) glow = 'subtle';
+    let playing = readSetting('leeslamp.nalicht.playing', '1') !== '0';
+
+    document.documentElement.dataset.nalicht = glow;
+
+    const backdrop = createLiveCanvas($('#nalicht-backdrop'), {
+        patternId: activePattern,
+        speed: 0.14,
+        exposure: 0.94,
+        scale: 0.96,
+        offsetX: 0.08,
+        useWebGL: true,
+        paused: !playing || glow === 'off',
+    });
+    const brandMedallion = createLiveCanvas($('#brand-yantra'), {
+        patternId: 'wisselhart',
+        speed: 0.24,
+        exposure: 0.72,
+        scale: 0.88,
+        useWebGL: false,
+        paused: !playing,
+    });
+    const emptyHero = createLiveCanvas($('#empty-yantra'), {
+        patternId: 'lotus4d',
+        speed: 0.24,
+        exposure: 1.15,
+        scale: 0.92,
+        useWebGL: false,
+        interactive: true,
+        paused: !playing,
+    });
+    const preview = createLiveCanvas($('#lichtkamer-preview'), {
+        patternId: activePattern,
+        speed: 0.30,
+        exposure: 1.12,
+        scale: 0.90,
+        useWebGL: false,
+        interactive: true,
+        paused: true,
+    });
+
+    const patternButtons = new Map();
+    const listEl = $('#lk-pattern-list');
+    const panel = $('#lichtkamer-panel');
+    const triggers = [$('#lichtkamer-toggle'), $('#brand-yantra-btn')];
+
+    const renderStaticOrnaments = () => {
+        const noRes = $('#no-results-yantra');
+        if (noRes) renderStaticPattern(noRes, 'guldendrift', { t: 1.25, scale: 0.90, exposure: 1.05 });
+    };
+
+    const renderReaderCrests = () => {
+        const lightReader = !THEMES[prefs.theme].dark;
+        for (const canvas of document.querySelectorAll('.popover-crest')) {
+            const id = canvas.dataset.crest || 'keerwater';
+            renderStaticPattern(canvas, id, { t: 1.4, scale: 0.90, exposure: 1.45, light: lightReader });
+        }
+    };
+
+    const syncLichtkamerUI = () => {
+        const meta = PATTERN_MAP.get(activePattern) || PATTERNS[0];
+        const title = lang === 'en' ? meta.en : meta.nl;
+        const desc = lang === 'en' ? meta.descEn : meta.descNl;
+        $('#lk-toggle-name').textContent = title;
+        $('#lk-toggle-dim').textContent = meta.dim;
+        $('#lk-active-name').textContent = title;
+        $('#lk-active-dim').textContent = meta.dim;
+        $('#lk-active-desc').textContent = desc;
+        for (const [id, btn] of patternButtons) {
+            btn.setAttribute('aria-pressed', String(id === activePattern));
+            const p = PATTERN_MAP.get(id);
+            btn.querySelector('.lk-name').textContent = lang === 'en' ? p.en : p.nl;
+        }
+        for (const btn of $('#lk-intensity').querySelectorAll('button')) {
+            btn.setAttribute('aria-pressed', String(btn.dataset.glow === glow));
+        }
+        const engineBadge = $('#lk-engine-badge');
+        if (engineBadge) engineBadge.textContent = isWasmActive() ? 'Rust WASM' : 'JS';
+        localize($('#lk-play'), playing ? 'lichtkamerPause' : 'lichtkamerPlay');
+    };
+
+    const selectPattern = id => {
+        if (!PATTERN_MAP.has(id)) return;
+        activePattern = id;
+        writeSetting('leeslamp.nalicht.pattern', id);
+        backdrop.setPattern(id);
+        preview.setPattern(id);
+        syncLichtkamerUI();
+    };
+
+    const setGlow = nextGlow => {
+        if (!['off', 'subtle', 'bright'].includes(nextGlow)) return;
+        glow = nextGlow;
+        document.documentElement.dataset.nalicht = glow;
+        writeSetting('leeslamp.nalicht.glow', glow);
+        backdrop.setPaused(!playing || glow === 'off');
+        syncLichtkamerUI();
+    };
+
+    const setPlaying = nextPlaying => {
+        playing = Boolean(nextPlaying);
+        writeSetting('leeslamp.nalicht.playing', playing ? '1' : '0');
+        backdrop.setPaused(!playing || glow === 'off');
+        brandMedallion.setPaused(!playing);
+        emptyHero.setPaused(!playing);
+        preview.setPaused(!playing || panel.hidden);
+        syncLichtkamerUI();
+    };
+
+    const setOpen = open => {
+        panel.hidden = !open;
+        for (const btn of triggers) btn?.setAttribute('aria-expanded', String(open));
+        preview.setPaused(!open || !playing);
+        if (open) preview.redraw();
+    };
+
+    PATTERNS.forEach((p, idx) => {
+        const btn = el('button', 'lk-item');
+        btn.type = 'button';
+        btn.dataset.pattern = p.id;
+        btn.append(
+            el('span', 'lk-num', String(idx + 1).padStart(2, '0')),
+            el('span', 'lk-name', lang === 'en' ? p.en : p.nl),
+            el('span', 'lk-badge', p.dim)
+        );
+        btn.addEventListener('click', () => selectPattern(p.id));
+        listEl.append(btn);
+        patternButtons.set(p.id, btn);
+    });
+
+    for (const btn of triggers) {
+        btn?.addEventListener('click', e => {
+            e.stopPropagation();
+            setOpen(panel.hidden);
+        });
+    }
+    $('#lichtkamer-close').addEventListener('click', () => setOpen(false));
+    $('#lk-intensity').addEventListener('click', e => {
+        const btn = e.target.closest('button[data-glow]');
+        if (btn) setGlow(btn.dataset.glow);
+    });
+    $('#lk-play').addEventListener('click', () => setPlaying(!playing));
+    $('#lk-next').addEventListener('click', () => {
+        const i = PATTERNS.findIndex(p => p.id === activePattern);
+        selectPattern(PATTERNS[(i + 1) % PATTERNS.length].id);
+    });
+    document.addEventListener('pointerdown', e => {
+        if (!panel.hidden && !panel.contains(e.target) && !triggers.some(btn => btn?.contains(e.target))) {
+            setOpen(false);
+        }
+    });
+    document.addEventListener('keydown', e => {
+        if (active) return;
+        if (e.key === 'Escape' && !panel.hidden) {
+            e.preventDefault();
+            setOpen(false);
+            return;
+        }
+        if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey
+            && !e.target.closest('input,select,textarea,button,dialog,[contenteditable]')) {
+            e.preventDefault();
+            $('#search').focus();
+            $('#search').select();
+        }
+    });
+    $('#search').addEventListener('keydown', e => {
+        if (e.key === 'Escape' && $('#search').value) {
+            e.preventDefault();
+            clearTimeout(searchTimer);
+            $('#search').value = '';
+            query = '';
+            renderLibrary();
+        }
+    });
+
+    syncLichtkamerUI();
+    renderStaticOrnaments();
+    renderReaderCrests();
+
+    return {
+        setLibraryPaused(paused) {
+            backdrop.setExternalPause(paused);
+            brandMedallion.setExternalPause(paused);
+            emptyHero.setExternalPause(paused);
+            if (paused && !panel.hidden) setOpen(false);
+        },
+        redrawAll() {
+            backdrop.redraw();
+            brandMedallion.redraw();
+            emptyHero.redraw();
+            if (!panel.hidden) preview.redraw();
+            renderStaticOrnaments();
+            renderReaderCrests();
+        },
+        refreshLanguage() {
+            syncLichtkamerUI();
+        },
+        refreshReaderCrests: renderReaderCrests,
+    };
+}
+nalichtUI = initNalicht();
 
 // Library. Only metadata and small cover blobs are loaded on startup.
 let books = [], roots = [], filter = 'all', query = '', searchTimer, importing = false;
@@ -956,7 +1190,7 @@ function updateBookCard(card, book) {
             if (image.src !== coverURLs.get(book.id)) image.src = coverURLs.get(book.id);
             attr(image, 'alt', ''); attr(image, 'loading', 'lazy'); attr(image, 'decoding', 'async');
             attr(image, 'draggable', 'false');
-            if (!image.parentNode) { cover.querySelector('.placeholder')?.remove(); cover.prepend(image); }
+            if (!image.parentNode) { cover.querySelector('.placeholder')?.remove(); cover.querySelector('.cover-yantra')?.remove(); cover.prepend(image); }
             if (cover.classList.contains('no-cover')) cover.classList.remove('no-cover');
         } else {
             cover.querySelector('img')?.remove();
@@ -965,13 +1199,25 @@ function updateBookCard(card, book) {
             if (!cover.classList.contains('no-cover')) cover.classList.add('no-cover');
             const color = `var(--cover-${Math.abs(hash) % 6})`;
             if (cover.style.getPropertyValue('--cover-color') !== color) cover.style.setProperty('--cover-color', color);
+            let art = cover.querySelector('.cover-yantra');
+            if (!art) {
+                art = el('canvas', 'cover-yantra');
+                art.setAttribute('aria-hidden', 'true');
+                art.setAttribute('width', '180');
+                art.setAttribute('height', '270');
+                cover.prepend(art);
+            }
+            const pattern = renderBookCoverPattern(art, book.title, book.author, false);
             let placeholder = cover.querySelector('.placeholder');
             if (!placeholder) {
                 placeholder = el('span', 'placeholder');
-                placeholder.append(el('span', 'placeholder-format'), el('span', 'placeholder-title'), el('span', 'placeholder-author'));
-                cover.prepend(placeholder);
+                const formatRow = el('span', 'placeholder-format');
+                formatRow.append(el('span'), el('span'));
+                placeholder.append(formatRow, el('span', 'placeholder-title'), el('span', 'placeholder-author'));
+                cover.append(placeholder);
             }
-            text(placeholder.children[0], book.ext.toUpperCase());
+            text(placeholder.children[0].children[0], book.ext.toUpperCase());
+            text(placeholder.children[0].children[1], pattern.dim);
             text(placeholder.children[1], book.title);
             text(placeholder.children[2], book.author || 'Leeslamp');
         }
@@ -2052,6 +2298,7 @@ async function openBook(record) {
         writes: Promise.resolve(), lastSave: 0, dirty: false, ready: false, urls: new Set(),
         wheelDelta: 0, wheelLock: false, wheelResetTimer: null, wheelLockTimer: null };
     active = session;
+    nalichtUI?.setLibraryPaused(true);
     $('#library').hidden = true; $('#reader').hidden = false;
     $('#r-title').textContent = record.title;
     updateTitle();
@@ -2060,7 +2307,13 @@ async function openBook(record) {
     $('#slider').value = record.fraction;
     $('#slider-fill').style.setProperty('--fraction', clamp(record.fraction));
     $('#progress-label').textContent = t('percent', { percent: Math.round(record.fraction * 100) });
-    $('#r-body').replaceChildren(Object.assign(localize(el('div'), 'opening'), { id: 'loading' }));
+    const loadingBox = el('div'); loadingBox.id = 'loading';
+    const loaderCanvas = el('canvas', 'loader-yantra'); loaderCanvas.width = 216; loaderCanvas.height = 216; loaderCanvas.setAttribute('aria-hidden', 'true');
+    const loaderText = localize(el('span'), 'opening');
+    loadingBox.append(loaderCanvas, loaderText);
+    $('#r-body').replaceChildren(loadingBox);
+    const loaderCtrl = createLiveCanvas(loaderCanvas, { patternId: 'binnengewelf', speed: 0.45, exposure: 1.15, scale: 0.88, useWebGL: false });
+    session.cleanups.push(() => loaderCtrl.destroy());
     $('#slider').disabled = $('#prev').disabled = $('#next').disabled = true;
     applyPreferences(); showBars();
     $('#reader').focus({ preventScroll: true });
@@ -2088,25 +2341,32 @@ async function openBook(record) {
             if (!file && cloud.signedIn && record.cloudFile) {
                 downloading(record.id, 1);
                 try {
+                    loaderCtrl.destroy();
                     const loading = $('#loading');
-                    // A book-shaped reservoir, clipped both to its cover and the liquid surface.
+                    // A book-shaped sacred yantra reservoir, clipped both to its cover and the luminous golden level.
                     loading.removeAttribute('data-i18n'); loading.className = 'downloading download-indeterminate';
                     loading.replaceChildren(localize(el('span'), 'downloading'));
                     const vessel = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
                     vessel.setAttribute('class', 'download-vessel'); vessel.setAttribute('viewBox', '0 0 80 112'); vessel.setAttribute('aria-hidden', 'true');
                     vessel.innerHTML = `<defs>
-                        <clipPath id="download-book"><rect x="13" y="6" width="54" height="100" rx="2"/></clipPath>
+                        <clipPath id="download-book"><rect x="13" y="6" width="54" height="100" rx="4"/></clipPath>
                         <clipPath id="download-surface"><rect class="download-level" x="0" y="6" width="80" height="100"/></clipPath>
                         <linearGradient id="download-fade" x2="0" y2="1"><stop stop-color="white" stop-opacity="0"/><stop offset=".12" stop-color="white"/></linearGradient>
                         <mask id="download-bubbles" maskUnits="userSpaceOnUse" x="0" y="0" width="80" height="112"><rect class="download-level" x="0" y="6" width="80" height="100" fill="url(#download-fade)"/></mask>
                     </defs>
-                    <rect x="13" y="6" width="54" height="100" rx="2" fill="var(--side)"/>
+                    <rect x="13" y="6" width="54" height="100" rx="4" fill="var(--card-solid)"/>
                     <g clip-path="url(#download-book)"><g clip-path="url(#download-surface)">
-                        <rect x="13" y="6" width="54" height="100" fill="currentColor"/>
+                        <rect x="13" y="6" width="54" height="100" fill="currentColor" fill-opacity=".35"/>
                         <g mask="url(#download-bubbles)">${Array.from({ length: 8 }, (_, i) => `<circle class="download-bubble" cx="${23 + i * 5}" cy="104" r="${1.3 + i % 3 * .45}" style="--duration:${1.5 + i * .2}s;--delay:-${i * .37}s"/>`).join('')}</g>
                     </g></g>
-                    <path d="M20 6v100M10 109h60M33 32h14l7 18H26l7-18Zm7 18v20M31 72h18" fill="none" stroke="var(--mute)" stroke-width="1"/>
-                    <rect x="13" y="6" width="54" height="100" rx="2" fill="none" stroke="var(--mute)" stroke-width="1"/>`;
+                    <g fill="none" stroke="var(--accent-bright)" stroke-opacity=".78" stroke-width="1">
+                        <circle cx="40" cy="48" r="18" stroke-opacity=".42"/>
+                        <polygon points="40,30 56,57 24,57" stroke-opacity=".6"/>
+                        <polygon points="40,66 56,39 24,39" stroke-opacity=".42"/>
+                        <circle cx="40" cy="48" r="2.2" fill="var(--accent-bright)" stroke="none"/>
+                        <path d="M20 6v100M10 109h60M28 84h24"/>
+                        <rect x="13" y="6" width="54" height="100" rx="4"/>
+                    </g>`;
                     const bytes = el('span', 'download-bytes');
                     loading.append(vessel, bytes);
                     const progress = (received, total) => {
@@ -2138,6 +2398,7 @@ async function openBook(record) {
         session.ready = true;
         record.opened = Date.now(); record.finished = false; session.dirty = true;
         saveProgress(session);
+        loaderCtrl.destroy();
         $('#loading')?.remove();
         $('#slider').disabled = $('#prev').disabled = $('#next').disabled = false;
         session.pane?.focus({ preventScroll: true });
@@ -2174,6 +2435,7 @@ async function closeBook() {
     // Library covers outlive reader sessions, including pending lazy image loads.
     closePanels(); $('#toc-list').replaceChildren(); $('#r-body').replaceChildren();
     $('#reader').hidden = true; $('#library').hidden = false;
+    nalichtUI?.setLibraryPaused(false);
     hideBars(false);
     updateTitle(); applyMode();
     closing = busy(saveProgress(session, true), 'busySaving');
@@ -2628,6 +2890,7 @@ function applyPreferences(changed) {
         active.refreshPDF();
     }
     syncPreferences(); applyMode();
+    nalichtUI?.refreshReaderCrests();
 }
 $('#prefs').addEventListener('click', e => {
     const button = e.target.closest('button');

@@ -1,8 +1,12 @@
-// Pure, synchronous metadata matching. No browser globals or network work.
+// Pure, synchronous metadata matching. Delegates normalization & keyword matching to Rust/WASM when active.
+import { isWasmActive, normalizeCategoryWasm, matchAutocatWireWasm } from './wasm-core.js';
+
 const collator = new Intl.Collator('nl', { sensitivity: 'base' });
 export const sameCategory = (a, b) => collator.compare(a, b) === 0;
 export const normalizeCategory = value => {
     if (typeof value !== 'string') return '';
+    const wasm = normalizeCategoryWasm(value);
+    if (wasm !== null) return wasm;
     const text = value.trim().replace(/\s+/g, ' ').replace(/[\p{P}\s]+$/gu, '');
     return /\p{L}/u.test(text) && text.length <= 200 ? text[0].toLocaleUpperCase('nl') + text.slice(1) : '';
 };
@@ -27,6 +31,7 @@ const usable = value => value && value.length <= 40 && /\p{L}/u.test(value) && !
     && !/^[A-Z]{3}\d{6}$/i.test(value) && !/^(unknown|onbekend|none|n\/a|general|algemeen|unspecified|other|overig)$/i.test(value);
 export const collectSubjects = (meta, split = true) => [...new Set(candidates(meta).filter(value => usable(normalizeCategory(value)))
     .flatMap(value => split ? value.split(/[;/,]/) : [value]).map(normalizeCategory).filter(usable))];
+
 const groups = [
     'fiction|literary|literature|novel|roman|fictie|poetry|poëzie|fantasy|thriller|detective',
     'business|management|leadership|ondernemen|ondernemerschap|leiderschap',
@@ -43,11 +48,23 @@ const groups = [
     'architecture|geometry|architectuur|geometrie|meetkunde',
 ].map(group => ({ pattern: new RegExp(`(?:^|[^\\p{L}])(?:${group})(?=$|[^\\p{L}])`, 'iu'), keywords: group.split('|') }));
 const keywordText = value => value.replace(/[_-]/g, ' ');
+const cleanTab = value => String(value).replace(/[\t\r\n]+/g, ' ');
+
 export function autoCategory(meta, existingCategories = []) {
     const existing = [...existingCategories].filter(value => typeof value === 'string' && value.trim());
+    const raw = candidates(meta).map(normalizeCategory).filter(usable);
     const subjects = collectSubjects(meta);
-    // Preserve exact compound names before splitting subjects (e.g. a category with commas).
-    for (const subject of [...candidates(meta).map(normalizeCategory).filter(usable), ...subjects]) {
+    if (isWasmActive()) {
+        const wire = [
+            raw.map(cleanTab).join('\t'),
+            subjects.map(cleanTab).join('\t'),
+            existing.map(cleanTab).join('\t'),
+        ].join('\n');
+        const matched = matchAutocatWireWasm(wire);
+        if (matched !== null) return matched;
+    }
+    // Fallback JS path when WASM is unavailable.
+    for (const subject of [...raw, ...subjects]) {
         const exact = existing.find(category => sameCategory(category, subject));
         if (exact) return exact;
     }
@@ -55,8 +72,7 @@ export function autoCategory(meta, existingCategories = []) {
         for (const group of groups) {
             if (!group.pattern.test(keywordText(subject))) continue;
             const lower = category => keywordText(category).toLocaleLowerCase('nl');
-            // Prefer the category that contains the keyword that actually matched (Sales → "Sales & overtuigen", not "Marketing & branding").
-            const hit = group.keywords.find(word => new RegExp(`(?:^|[^\p{L}])${word}(?=$|[^\p{L}])`, 'iu').test(keywordText(subject)));
+            const hit = group.keywords.find(word => new RegExp(`(?:^|[^\\p{L}])${word}(?=$|[^\\p{L}])`, 'iu').test(keywordText(subject)));
             const match = (hit && existing.find(category => lower(category).includes(hit)))
                 || existing.find(category => group.keywords.some(word => lower(category).includes(word)));
             if (match) return match;
