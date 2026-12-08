@@ -134,4 +134,5 @@ Tijdens het lezen pauzeren de achtergrondpatronen automatisch, zodat het lezen r
 Zes zelfstandige leesmaterialen: Dag, Sepia, Grijs, Schemer, Nacht en Zwart.
 Bediening verdwijnt tijdens lezen; Aa, Inhoud en Opzoeken verschijnen als zwevende, scherp begrensde panelen.
 Omslagen verschijnen eenmaal met 40 ms verspringing (begrensd op 320 ms); omslagen buiten beeld worden overgeslagen bij layout en tekenen, zodat een bibliotheek van duizend boeken vlot blijft.
+Een open boek wordt onthouden: sluit de telefoon de app in de achtergrond af, dan opent het boek bij terugkomst weer.
 Reduced motion schakelt alle animaties uit. Op smalle schermen wordt de zijrail een bovenrail.
