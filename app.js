@@ -848,7 +848,7 @@ function initNalicht() {
     const brandMedallion = createLiveCanvas($('#brand-yantra'), {
         patternId: 'wisselhart',
         speed: 0.24,
-        exposure: 0.72,
+        exposure: 0.95,
         scale: 0.88,
         useWebGL: false,
         paused: !playing,
@@ -990,7 +990,7 @@ function initNalicht() {
             return;
         }
         if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey
-            && !e.target.closest('input,select,textarea,button,dialog,[contenteditable]')) {
+            && !(e.target instanceof Element && e.target.closest('input,select,textarea,dialog,[contenteditable]'))) {
             e.preventDefault();
             $('#search').focus();
             $('#search').select();

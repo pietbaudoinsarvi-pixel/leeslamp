@@ -1246,6 +1246,9 @@
       overflow: auto; padding: 18px; overflow-wrap: anywhere;
     }
     #lookup-panel button, #ask-dialog button { min-height: 36px; min-width: 36px; }
+    #lookup-panel [data-close-panel] { border: 1px solid var(--rline); font-size: 12px; padding: 6px 10px; white-space: nowrap; }
+    #ask-explain { border: 1px solid var(--rline); background: var(--rhover); color: var(--rlink); font-weight: 600; }
+    #ask-explain:hover { border-color: var(--rlink); }
     #lookup-panel p { margin: 8px 0; line-height: 1.55; }
     #lookup-panel a, #ask-dialog a { color: var(--rlink); }
     .lookup-actions { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--rline); display: grid; gap: 8px; }
@@ -1409,6 +1412,10 @@
         border: 0; border-bottom: 1px solid var(--line);
         padding: 12px 14px 10px;
         display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+        overflow: visible;
+        backdrop-filter: none;
+        -webkit-backdrop-filter: none;
+        background: var(--panel-strong);
       }
       .brand-bar {
         grid-column: 1; grid-row: 1;

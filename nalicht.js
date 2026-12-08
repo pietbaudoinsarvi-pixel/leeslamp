@@ -443,7 +443,7 @@ export function drawBuffer2D(ctx, buf, {
     const densityAtten = nSeg > 500 ? Math.max(0.28, 520 / nSeg) : 1;
     const sizeAtten = Math.min(1, Math.max(0.68, rad / 56));
 
-    if (glow && rad >= 26) {
+    if (glow && rad >= 14) {
         const haloAlpha = Math.min(0.42, (light ? 0.08 : 0.13) * exposure * densityAtten * sizeAtten);
         ctx.strokeStyle = `rgba(${baseRGB[0]},${baseRGB[1]},${baseRGB[2]},${haloAlpha.toFixed(3)})`;
         ctx.lineWidth = Math.max(1.2, 2.4 * dpr * sizeAtten);
